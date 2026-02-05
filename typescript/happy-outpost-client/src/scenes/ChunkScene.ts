@@ -8,8 +8,13 @@ import { Pet } from '../entities/Pet';
 import { WaveSystem } from '../systems/WaveSystem';
 import { RespawnSystem } from '../systems/RespawnSystem';
 import { OutpostSystem } from '../systems/OutpostSystem';
+import { UpgradeSystem } from '../systems/UpgradeSystem';
+import { EnemyFactory } from '../entities/EnemyFactory';
+import { EnemyType } from '../shared/types';
 import { WaveState, OutpostState, ChunkStatus, ProjectileData } from '../shared/types';
 import { Hud } from '../ui/Hud';
+import { MobileControls } from '../ui/MobileControls';
+import { bgmSystem } from '../audio/BgmSystem';
 import { COLORS, CHUNK_WIDTH, CHUNK_HEIGHT, ENEMY_DAMAGE_ON_TOUCH } from '../shared/constants';
 import { createClientInputMsg, createPlaceTurretMsg } from '../net/messages';
 import { NetSystem, getNetSystem } from '../net/NetSystem';
@@ -34,6 +39,7 @@ export class ChunkScene extends Phaser.Scene {
   private waveSystem: WaveSystem | null = null;
   private respawnSystem: RespawnSystem | null = null;
   private outpostSystem: OutpostSystem | null = null;
+  private upgradeSystem: UpgradeSystem | null = null;
 
   // Networking
   private net: NetSystem | null = null;
@@ -44,6 +50,8 @@ export class ChunkScene extends Phaser.Scene {
 
   // UI
   private hud: Hud | null = null;
+  private mobileControls: MobileControls | null = null;
+  private mobileInput: { moveX: number; moveY: number } = { moveX: 0, moveY: 0 };
 
   // Timers
   private snapshotTimer: number = 0;
@@ -93,10 +101,12 @@ export class ChunkScene extends Phaser.Scene {
     this.waveSystem = new WaveSystem();
     this.respawnSystem = new RespawnSystem();
     this.outpostSystem = new OutpostSystem();
+    this.upgradeSystem = new UpgradeSystem();
 
     // Set callbacks
     this.waveSystem.setCallbacks(
       (id, x, y, hp, speed) => this.spawnEnemy(id, x, y, hp, speed),
+      (data) => this.spawnEnemy(data.id, data.x, data.y, data.hp, data.speed, data.type),
       () => this.onWaveComplete(),
       () => this.onChunkClear()
     );
@@ -155,15 +165,46 @@ export class ChunkScene extends Phaser.Scene {
   private createUI(): void {
     this.hud = new Hud(this);
     this.hud.create();
+
+    // Mobile controls (hidden by default)
+    this.mobileControls = new MobileControls(this);
+    this.mobileControls.events.on('move', (data: { x: number; y: number }) => {
+      this.mobileInput.moveX = data.x;
+      this.mobileInput.moveY = data.y;
+    });
+    this.mobileControls.events.on('fire', () => {
+      // Trigger immediate fire from mobile
+      this.triggerMobileFire();
+    });
+  }
+
+  private triggerMobileFire(): void {
+    const localPlayer = this.players.get(this.localPlayerId);
+    if (!localPlayer || !localPlayer.isAlive) return;
+
+    const enemiesForShooting = Array.from(this.enemies.values()).map(e => ({
+      id: e.enemyId,
+      x: e.getPosition()?.x || 0,
+      y: e.getPosition()?.y || 0,
+      hp: e.hp
+    }));
+
+    localPlayer.tryAutoFire(Date.now(), enemiesForShooting, (proj) => {
+      this.spawnProjectile(proj);
+    });
   }
 
   private setupAudio(): void {
     // Initialize audio on first interaction
     this.input.keyboard?.once('keydown', () => {
       sfx.initAudio();
+      bgmSystem.init();
+      bgmSystem.start();
     });
     this.input.once('pointerdown', () => {
       sfx.initAudio();
+      bgmSystem.init();
+      bgmSystem.start();
     });
   }
 
@@ -241,18 +282,15 @@ export class ChunkScene extends Phaser.Scene {
 
   private updateLocalPlayer(dtMs: number, nowMs: number): void {
     const localPlayer = this.players.get(this.localPlayerId);
-    if (!localPlayer) {
-      console.log('No local player found');
-      return;
-    }
+    if (!localPlayer) return;
 
-    // Handle movement
-    const moveX = (this.inputKeys.get('right') ? 1 : 0) - (this.inputKeys.get('left') ? 1 : 0);
-    const moveY = (this.inputKeys.get('down') ? 1 : 0) - (this.inputKeys.get('up') ? 1 : 0);
+    // Handle keyboard movement
+    const keyMoveX = (this.inputKeys.get('right') ? 1 : 0) - (this.inputKeys.get('left') ? 1 : 0);
+    const keyMoveY = (this.inputKeys.get('down') ? 1 : 0) - (this.inputKeys.get('up') ? 1 : 0);
 
-    if (moveX !== 0 || moveY !== 0) {
-      console.log('Input:', { moveX, moveY, dtMs, playerX: localPlayer.getPosition()?.x });
-    }
+    // Combine keyboard + mobile input
+    const moveX = keyMoveX || this.mobileInput.moveX;
+    const moveY = keyMoveY || this.mobileInput.moveY;
 
     const input = { moveX, moveY };
 
@@ -288,30 +326,62 @@ export class ChunkScene extends Phaser.Scene {
   }
 
   private updateProjectiles(dtMs: number, nowMs: number): void {
+    const toRemove: string[] = [];
+
     for (const projectile of this.projectiles.values()) {
       const result = projectile.update(dtMs, nowMs);
       if (!result) {
-        projectile.destroy();
-        this.projectiles.delete(projectile.id);
+        toRemove.push(projectile.id);
       }
     }
+
+    for (const id of toRemove) {
+      const proj = this.projectiles.get(id);
+      if (proj) {
+        proj.destroy();
+        this.projectiles.delete(id);
+      }
+    }
+
+    // Debug: Log projectile count
+    // console.log(`Projectiles: ${this.projectiles.size}, Removed: ${toRemove.length}`);
   }
 
   private checkCollisions(): void {
     const projectilesToRemove: string[] = [];
+    const enemiesToRemove: string[] = [];
 
     for (const projectile of this.projectiles.values()) {
-      // Check enemy collisions
+      // Skip if projectile already marked for removal
+      if (projectilesToRemove.includes(projectile.id)) continue;
+
+      // Check enemy collisions - use larger collision distance
       for (const enemy of this.enemies.values()) {
         const pos = enemy.getPosition();
-        if (pos && projectile.x >= pos.x - 14 && projectile.x <= pos.x + 14 &&
-            projectile.y >= pos.y - 14 && projectile.y <= pos.y + 14) {
+        if (!pos) continue;
+
+        // Enemy radius + projectile radius + margin
+        const enemyRadius = enemy.size / 2;
+        const collisionDist = enemyRadius + 20;
+
+        const dx = projectile.x - pos.x;
+        const dy = projectile.y - pos.y;
+        const distSq = dx * dx + dy * dy;
+
+        if (distSq < collisionDist * collisionDist) {
           enemy.takeDamage(projectile.damage);
           projectilesToRemove.push(projectile.id);
           sfx.playEnemyHit();
 
           if (enemy.hp <= 0) {
-            this.waveSystem?.enemyKilled();
+            enemiesToRemove.push(enemy.enemyId);
+            const xpValue = enemy.getXpValue();
+            if (projectile.ownerType === 'pet' && this.upgradeSystem) {
+              this.upgradeSystem.awardPetXp(projectile.ownerId, xpValue);
+            } else if (projectile.ownerType === 'player' && this.upgradeSystem) {
+              this.upgradeSystem.awardPlayerXp(projectile.ownerId, xpValue);
+            }
+            this.waveSystem?.enemyKilled(enemy.enemyType);
             sfx.playEnemyDie();
           }
           break;
@@ -328,6 +398,11 @@ export class ChunkScene extends Phaser.Scene {
       }
     }
 
+    // Remove dead enemies
+    for (const id of enemiesToRemove) {
+      this.despawnEnemy(id);
+    }
+
     // Check player-enemy collisions
     for (const player of this.players.values()) {
       if (!player.isAlive) continue;
@@ -339,8 +414,11 @@ export class ChunkScene extends Phaser.Scene {
         const enemyPos = enemy.getPosition();
         if (!enemyPos) continue;
 
-        const dist = Phaser.Math.Distance.Between(playerPos.x, playerPos.y, enemyPos.x, enemyPos.y);
-        if (dist < 28) { // Collision radius
+        const dx = playerPos.x - enemyPos.x;
+        const dy = playerPos.y - enemyPos.y;
+        const distSq = dx * dx + dy * dy;
+
+        if (distSq < 32 * 32) {
           player.takeDamage(ENEMY_DAMAGE_ON_TOUCH);
           sfx.playPlayerHit();
 
@@ -353,10 +431,9 @@ export class ChunkScene extends Phaser.Scene {
     }
   }
 
-  private spawnEnemy(id: string, x: number, y: number, hp: number, speed: number): void {
+  private spawnEnemy(id: string, x: number, y: number, _hp: number, _speed: number, type?: EnemyType): void {
     if (this.enemies.has(id)) return;
-
-    const enemy = new Enemy(this, id, x, y, hp, speed);
+    const enemy = EnemyFactory.create(this, id, x, y, type || EnemyType.Medium);
     this.enemies.set(id, enemy);
   }
 
@@ -445,6 +522,7 @@ export class ChunkScene extends Phaser.Scene {
     // Reset systems
     this.waveSystem?.reset();
     this.respawnSystem?.reset();
+    this.upgradeSystem?.reset();
     this.outpost?.reset();
 
     // Restart waves
@@ -540,7 +618,8 @@ export class ChunkScene extends Phaser.Scene {
       id: e.enemyId,
       x: e.getPosition()?.x || 0,
       y: e.getPosition()?.y || 0,
-      hp: e.hp
+      hp: e.hp,
+      type: e.enemyType
     }));
 
     const projectiles = Array.from(this.projectiles.values()).map(p => ({
@@ -553,12 +632,34 @@ export class ChunkScene extends Phaser.Scene {
       ownerId: p.ownerId
     }));
 
+    // Include XP data
+    const playerXp: Record<string, number> = {};
+    const playerLevels: Record<string, number> = {};
+    const petXp: Record<string, number> = {};
+    const petLevels: Record<string, number> = {};
+
+    for (const player of players) {
+      playerXp[player.id] = this.upgradeSystem?.getPlayerXp(player.id) || 0;
+      playerLevels[player.id] = this.upgradeSystem?.getPlayerLevel(player.id) || 1;
+    }
+
+    for (const pet of this.pets.values()) {
+      petXp[pet.petId] = this.upgradeSystem?.getPetXp(pet.petId) || 0;
+      petLevels[pet.petId] = this.upgradeSystem?.getPetLevel(pet.petId) || 1;
+    }
+
     this.net.broadcastState({
       type: 'state_snapshot',
       tick: this.tick,
       players,
       enemies,
-      projectiles
+      projectiles,
+      xpData: {
+        playerXp,
+        playerLevels,
+        petXp,
+        petLevels
+      }
     });
   }
 
@@ -587,6 +688,7 @@ export class ChunkScene extends Phaser.Scene {
     this.projectiles.forEach(p => p.destroy());
     this.turrets.forEach(t => t.destroy());
     this.pets.forEach(p => p.destroy());
+    this.mobileControls?.destroy();
 
     this.net?.disconnect();
   }

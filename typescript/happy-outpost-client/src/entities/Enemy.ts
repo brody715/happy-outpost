@@ -1,5 +1,13 @@
 import Phaser from 'phaser';
-import { COLORS } from '../shared/constants';
+import {
+  ENEMY_COLORS,
+  ENEMY_MEDIUM_SIZE,
+  XP_DROP_SMALL,
+  XP_DROP_MEDIUM,
+  XP_DROP_LARGE,
+  XP_DROP_BOSS
+} from '../shared/constants';
+import { EnemyType } from '../shared/types';
 import { Player } from './Player';
 
 export class Enemy {
@@ -8,16 +16,30 @@ export class Enemy {
   damageOnTouch: number;
   moveSpeed: number;
   targetPlayerId: string | null;
+  enemyType: EnemyType;
+  size: number;
+  killerId?: string; // Track who killed this enemy for XP
 
   // Graphics
   private sprite: Phaser.GameObjects.Graphics | null = null;
 
-  constructor(scene: Phaser.Scene, enemyId: string, x: number, y: number, hp: number, speed: number) {
+  constructor(
+    scene: Phaser.Scene,
+    enemyId: string,
+    x: number,
+    y: number,
+    hp: number,
+    speed: number,
+    type: EnemyType = EnemyType.Medium,
+    size: number = ENEMY_MEDIUM_SIZE
+  ) {
     this.enemyId = enemyId;
     this.hp = hp;
     this.damageOnTouch = 10;
     this.moveSpeed = speed;
     this.targetPlayerId = null;
+    this.enemyType = type;
+    this.size = size;
 
     this.createGraphics(scene, x, y);
   }
@@ -33,11 +55,40 @@ export class Enemy {
     if (!this.sprite) return;
 
     this.sprite.clear();
-    // Red rectangle body
-    this.sprite.fillStyle(COLORS.enemy, 1);
-    this.sprite.fillRect(-14, -14, 28, 28);
-    this.sprite.lineStyle(2, COLORS.enemyDark, 1);
-    this.sprite.strokeRect(-14, -14, 28, 28);
+
+    const color = this.getColorByType();
+    const halfSize = this.size / 2;
+
+    // Body
+    this.sprite.fillStyle(color, 1);
+    this.sprite.fillRect(-halfSize, -halfSize, this.size, this.size);
+    this.sprite.lineStyle(2, 0x000000, 0.5);
+    this.sprite.strokeRect(-halfSize, -halfSize, this.size, this.size);
+
+    // Boss crown
+    if (this.enemyType === EnemyType.Boss) {
+      this.sprite.fillStyle(0xffd700, 1); // Gold crown
+      this.sprite.fillTriangle(0, -halfSize - 8, -6, -halfSize, 6, -halfSize);
+      this.sprite.fillRect(-8, -halfSize - 4, 16, 4);
+    }
+  }
+
+  private getColorByType(): number {
+    switch (this.enemyType) {
+      case EnemyType.Small: return ENEMY_COLORS.small;
+      case EnemyType.Large: return ENEMY_COLORS.large;
+      case EnemyType.Boss: return ENEMY_COLORS.boss;
+      default: return ENEMY_COLORS.medium;
+    }
+  }
+
+  getXpValue(): number {
+    switch (this.enemyType) {
+      case EnemyType.Small: return XP_DROP_SMALL;
+      case EnemyType.Large: return XP_DROP_LARGE;
+      case EnemyType.Boss: return XP_DROP_BOSS;
+      default: return XP_DROP_MEDIUM;
+    }
   }
 
   setTarget(player: Player | null): void {

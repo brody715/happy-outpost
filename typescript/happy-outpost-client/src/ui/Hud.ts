@@ -11,6 +11,15 @@ export class Hud {
   private respawnTimerLabel: Phaser.GameObjects.Text | null = null;
   private hpLabel: Phaser.GameObjects.Text | null = null;
 
+  // XP Bar Elements (attached to sprites)
+  private playerXpBarBg: Phaser.GameObjects.Graphics | null = null;
+  private playerXpBarFill: Phaser.GameObjects.Graphics | null = null;
+  private playerLevelLabel: Phaser.GameObjects.Text | null = null;
+  private petXpBarBg: Phaser.GameObjects.Graphics | null = null;
+  private petXpBarFill: Phaser.GameObjects.Graphics | null = null;
+  private petLevelLabel: Phaser.GameObjects.Text | null = null;
+  private mobileToggleButton: Phaser.GameObjects.Graphics | null = null;
+
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
   }
@@ -84,6 +93,45 @@ export class Hud {
     }
   }
 
+  createPlayerXpBar(sprite: Phaser.GameObjects.Container): void {
+    // Player XP bar
+    this.playerXpBarBg = this.scene.add.graphics();
+    this.playerXpBarBg.fillStyle(0x333333, 1);
+    this.playerXpBarBg.fillRect(-20, -18, 40, 4);
+    sprite.add(this.playerXpBarBg);
+
+    this.playerXpBarFill = this.scene.add.graphics();
+    this.updatePlayerXpBar(0, 100);
+    sprite.add(this.playerXpBarFill);
+
+    this.playerLevelLabel = this.scene.add.text(0, -38, 'Lv.1', {
+      fontSize: '12px',
+      color: '#4ade80',
+      fontFamily: 'Arial'
+    });
+    this.playerLevelLabel.setOrigin(0.5);
+    sprite.add(this.playerLevelLabel);
+  }
+
+  createPetXpBar(sprite: Phaser.GameObjects.Container): void {
+    // Pet XP bar (small, near pet info)
+    this.petXpBarBg = this.scene.add.graphics();
+    this.petXpBarBg.fillStyle(0x333333, 1);
+    this.petXpBarBg.fillRect(-15, -12, 30, 3);
+    sprite.add(this.petXpBarBg);
+
+    this.petXpBarFill = this.scene.add.graphics();
+    sprite.add(this.petXpBarFill);
+
+    this.petLevelLabel = this.scene.add.text(0, -28, 'Lv.1', {
+      fontSize: '10px',
+      color: '#60a5fa',
+      fontFamily: 'Arial'
+    });
+    this.petLevelLabel.setOrigin(0.5);
+    sprite.add(this.petLevelLabel);
+  }
+
   update(params: {
     waveIndex: number;
     waveState: WaveState;
@@ -131,6 +179,28 @@ export class Hud {
     }
   }
 
+  updatePlayerXpBar(xp: number, xpToNext: number, level?: number): void {
+    if (!this.playerXpBarFill || !this.playerLevelLabel) return;
+    this.playerXpBarFill.clear();
+    const barWidth = 36 * Math.min(1, xp / xpToNext);
+    this.playerXpBarFill.fillStyle(0x60a5fa, 1);
+    this.playerXpBarFill.fillRect(-18, -17, barWidth, 2);
+    if (level !== undefined) {
+      this.playerLevelLabel.setText(`Lv.${level}`);
+    }
+  }
+
+  updatePetXpBar(xp: number, xpToNext: number, level?: number): void {
+    if (!this.petXpBarFill || !this.petLevelLabel) return;
+    this.petXpBarFill.clear();
+    const barWidth = 26 * Math.min(1, xp / xpToNext);
+    this.petXpBarFill.fillStyle(0x60a5fa, 1);
+    this.petXpBarFill.fillRect(-13, -11, barWidth, 1);
+    if (level !== undefined) {
+      this.petLevelLabel.setText(`Lv.${level}`);
+    }
+  }
+
   showVictory(): void {
     const victory = this.scene.add.text(400, 250, 'CHUNK CLEARED!', {
       fontSize: '48px',
@@ -170,5 +240,12 @@ export class Hud {
     this.turretCountLabel?.destroy();
     this.respawnTimerLabel?.destroy();
     this.hpLabel?.destroy();
+    this.playerXpBarBg?.destroy();
+    this.playerXpBarFill?.destroy();
+    this.playerLevelLabel?.destroy();
+    this.petXpBarBg?.destroy();
+    this.petXpBarFill?.destroy();
+    this.petLevelLabel?.destroy();
+    this.mobileToggleButton?.destroy();
   }
 }

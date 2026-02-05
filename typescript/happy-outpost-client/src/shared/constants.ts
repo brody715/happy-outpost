@@ -21,6 +21,50 @@ export const PLAYER_PROJECTILE_DAMAGE = 15;
 export const ENEMY_DAMAGE_ON_TOUCH = 10;
 export const ENEMY_ATTACK_COOLDOWN_MS = 1000;
 
+// Enemy Types
+export const ENEMY_SMALL_SIZE = 16;
+export const ENEMY_SMALL_HP = 20;
+export const ENEMY_SMALL_SPEED = 120;
+export const ENEMY_SMALL_XP = 10;
+
+export const ENEMY_MEDIUM_SIZE = 24;
+export const ENEMY_MEDIUM_HP = 40;
+export const ENEMY_MEDIUM_SPEED = 90;
+export const ENEMY_MEDIUM_XP = 20;
+
+export const ENEMY_LARGE_SIZE = 36;
+export const ENEMY_LARGE_HP = 100;
+export const ENEMY_LARGE_SPEED = 60;
+export const ENEMY_LARGE_XP = 40;
+
+export const ENEMY_BOSS_SIZE = 48;
+export const ENEMY_BOSS_HP = 500;
+export const ENEMY_BOSS_SPEED = 40;
+export const ENEMY_BOSS_XP = 200;
+
+// Enemy Colors
+export const ENEMY_COLORS = {
+  small: 0xfb923c,      // orange
+  medium: 0xf87171,     // red
+  large: 0x991b1b,     // dark red
+  boss: 0xff0000        // bright red
+};
+
+// XP Constants
+export const PLAYER_XP_PER_LEVEL = 100;
+export const PET_XP_PER_LEVEL = 80;
+export const XP_DROP_SMALL = 10;
+export const XP_DROP_MEDIUM = 20;
+export const XP_DROP_LARGE = 40;
+export const XP_DROP_BOSS = 200;
+
+// Level Multipliers
+export const PLAYER_DAMAGE_PER_LEVEL = 0.10;
+export const PLAYER_FIRE_RATE_PER_LEVEL = 0.08;
+export const PLAYER_SPEED_PER_LEVEL = 0.05;
+export const PET_DAMAGE_PER_LEVEL = 0.12;
+export const PET_FIRE_RATE_PER_LEVEL = 0.10;
+
 // Turret Constants
 export const TURRET_HP = 150;
 export const TURRET_FIRE_COOLDOWN_MS = 500;

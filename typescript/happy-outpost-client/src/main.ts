@@ -10,6 +10,12 @@ window.addEventListener('load', () => {
     height: 600,
     parent: 'game-container',
     backgroundColor: '#2d2d44',
+    scale: {
+      mode: Phaser.Scale.FIT,
+      autoCenter: Phaser.Scale.CENTER_BOTH,
+      min: { width: 320, height: 480 },
+      max: { width: 1920, height: 1080 }
+    },
     physics: {
       default: 'arcade',
       arcade: {

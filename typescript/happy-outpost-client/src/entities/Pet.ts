@@ -13,6 +13,18 @@ export class Pet {
   range: number;
   lastFireAtMs: number;
 
+  // XP and Level System
+  xp: number;
+  level: number;
+  xpToNextLevel: number;
+  damageMultiplier: number;
+  fireRateMultiplier: number;
+
+  // Constants
+  private static readonly BASE_XP_PER_LEVEL = 80;
+  private static readonly DAMAGE_PER_LEVEL = 0.12;
+  private static readonly FIRE_RATE_PER_LEVEL = 0.10;
+
   // Graphics
   private sprite: Phaser.GameObjects.Graphics | null = null;
 
@@ -24,6 +36,13 @@ export class Pet {
     this.damage = PET_DAMAGE;
     this.range = PET_RANGE;
     this.lastFireAtMs = 0;
+
+    // Initialize XP and level system
+    this.xp = 0;
+    this.level = 1;
+    this.xpToNextLevel = Pet.BASE_XP_PER_LEVEL;
+    this.damageMultiplier = 1;
+    this.fireRateMultiplier = 1;
 
     this.createGraphics(scene, ownerX, ownerY);
   }
@@ -38,6 +57,25 @@ export class Pet {
     this.sprite.fillRect(-10, -10, 20, 20);
     this.sprite.lineStyle(2, COLORS.petDark, 1);
     this.sprite.strokeRect(-10, -10, 20, 20);
+  }
+
+  addXp(amount: number): boolean {
+    this.xp += amount;
+    let leveledUp = false;
+    while (this.xp >= this.xpToNextLevel) {
+      this.xp -= this.xpToNextLevel;
+      this.level++;
+      this.xpToNextLevel = Math.floor(this.xpToNextLevel * 1.2);
+      this.updateMultipliers();
+      leveledUp = true;
+    }
+    return leveledUp;
+  }
+
+  private updateMultipliers(): void {
+    const levelBonus = this.level - 1;
+    this.damageMultiplier = 1 + (Pet.DAMAGE_PER_LEVEL * levelBonus);
+    this.fireRateMultiplier = 1 + (Pet.FIRE_RATE_PER_LEVEL * levelBonus);
   }
 
   follow(owner: Player, dtMs: number): void {
@@ -64,7 +102,12 @@ export class Pet {
   }
 
   tryFire(nowMs: number, enemies: Enemy[], projectileCallback: (proj: ProjectileData) => void): boolean {
-    if (!this.sprite || nowMs - this.lastFireAtMs < this.fireCooldownMs) {
+    if (!this.sprite) {
+      return false;
+    }
+
+    const effectiveCooldown = this.fireCooldownMs / this.fireRateMultiplier;
+    if (nowMs - this.lastFireAtMs < effectiveCooldown) {
       return false;
     }
 
@@ -97,7 +140,7 @@ export class Pet {
         vy: Math.sin(angle) * PET_PROJECTILE_SPEED,
         ownerType: 'pet',
         ownerId: this.petId,
-        damage: this.damage,
+        damage: this.damage * this.damageMultiplier,
         lifeMs: 1500
       });
 

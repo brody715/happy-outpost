@@ -1,4 +1,11 @@
 // Enums
+export enum EnemyType {
+  Small = 'small',
+  Medium = 'medium',
+  Large = 'large',
+  Boss = 'boss'
+}
+
 export enum OutpostState {
   Locked = 'Locked',
   Activated = 'Activated'
@@ -33,12 +40,20 @@ export interface PlaceTurretMsg {
   y: number;
 }
 
+export interface XpData {
+  playerXp: Record<string, number>;
+  playerLevels: Record<string, number>;
+  petXp: Record<string, number>;
+  petLevels: Record<string, number>;
+}
+
 export interface StateSnapshotMsg {
   type: 'state_snapshot';
   tick: number;
   players: PlayerState[];
   enemies: EnemyState[];
   projectiles: ProjectileState[];
+  xpData?: XpData;
 }
 
 export interface SpawnEnemyMsg {
@@ -117,6 +132,16 @@ export interface EnemyState {
   x: number;
   y: number;
   hp: number;
+  type?: EnemyType;
+}
+
+// Player/Pet Stats with Level
+export interface LevelStats {
+  xp: number;
+  level: number;
+  xpToNextLevel: number;
+  damageMultiplier: number;
+  fireRateMultiplier: number;
 }
 
 export interface ProjectileState {

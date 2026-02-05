@@ -29,11 +29,12 @@ export class Projectile {
     this.lifeMs = data.lifeMs;
     this.createdAt = performance.now();
 
-    this.createGraphics(scene);
+    this.createGraphics(scene, data.x, data.y);
   }
 
-  private createGraphics(scene: Phaser.Scene): void {
+  private createGraphics(scene: Phaser.Scene, x: number, y: number): void {
     this.sprite = scene.add.graphics();
+    this.sprite.setPosition(x, y);
     this.updateGraphics();
     this.sprite.setDepth(60);
   }
@@ -72,7 +73,8 @@ export class Projectile {
     if (!this.sprite) return null;
 
     // Check lifetime
-    if (nowMs - this.createdAt > this.lifeMs) {
+    const age = nowMs - this.createdAt;
+    if (age > this.lifeMs) {
       this.destroy();
       return null;
     }

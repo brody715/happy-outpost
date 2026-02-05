@@ -13,6 +13,20 @@ export class Player {
   lastFireAtMs: number;
   respawnRemainingMs: number;
 
+  // XP and Level system
+  xp: number;
+  level: number;
+  xpToNextLevel: number;
+  damageMultiplier: number;
+  fireRateMultiplier: number;
+  speedMultiplier: number;
+
+  // XP constants
+  private static readonly BASE_XP_PER_LEVEL = 100;
+  private static readonly DAMAGE_PER_LEVEL = 0.10;
+  private static readonly FIRE_RATE_PER_LEVEL = 0.08;
+  private static readonly SPEED_PER_LEVEL = 0.05;
+
   // Graphics
   private sprite: Phaser.GameObjects.Container | null = null;
   private bodyGraphics: Phaser.GameObjects.Graphics | null = null;
@@ -35,6 +49,14 @@ export class Player {
     this.fireCooldownMs = PLAYER_FIRE_COOLDOWN_MS;
     this.lastFireAtMs = 0;
     this.respawnRemainingMs = 0;
+
+    // XP and Level system
+    this.xp = 0;
+    this.level = 1;
+    this.xpToNextLevel = Player.BASE_XP_PER_LEVEL;
+    this.damageMultiplier = 1;
+    this.fireRateMultiplier = 1;
+    this.speedMultiplier = 1;
 
     this.createGraphics(scene, x, y);
   }
@@ -116,43 +138,52 @@ export class Player {
     this.updateHpBar();
   }
 
+  addXp(amount: number): boolean {
+    this.xp += amount;
+    let leveledUp = false;
+    while (this.xp >= this.xpToNextLevel) {
+      this.xp -= this.xpToNextLevel;
+      this.level++;
+      this.xpToNextLevel = Math.floor(this.xpToNextLevel * 1.2);
+      this.updateMultipliers();
+      leveledUp = true;
+    }
+    return leveledUp;
+  }
+
+  private updateMultipliers(): void {
+    const levelBonus = this.level - 1;
+    this.damageMultiplier = 1 + (Player.DAMAGE_PER_LEVEL * levelBonus);
+    this.fireRateMultiplier = 1 + (Player.FIRE_RATE_PER_LEVEL * levelBonus);
+    this.speedMultiplier = 1 + (Player.SPEED_PER_LEVEL * levelBonus);
+  }
+
+  getEffectiveDamage(): number {
+    return PLAYER_PROJECTILE_DAMAGE * this.damageMultiplier;
+  }
+
+  getEffectiveSpeed(): number {
+    return this.moveSpeed * this.speedMultiplier;
+  }
+
   updateInput(
     dtMs: number,
     input: { moveX: number; moveY: number },
     _nowMs: number
   ): Phaser.Math.Vector2 | null {
-    if (!this.isAlive || !this.sprite) {
-      console.log('Player not alive or no sprite');
-      return null;
-    }
+    if (!this.isAlive || !this.sprite) return null;
 
-    // Normalize diagonal movement
-    let dx = input.moveX;
-    let dy = input.moveY;
-
-    if (dx !== 0 && dy !== 0) {
-      const len = Math.sqrt(dx * dx + dy * dy);
-      dx /= len;
-      dy /= len;
-    }
-
-    const oldX = this.sprite.x;
-    const oldY = this.sprite.y;
+    const dx = input.moveX;
+    const dy = input.moveY;
 
     // Move
-    const newX = this.sprite.x + dx * this.moveSpeed * (dtMs / 1000);
-    const newY = this.sprite.y + dy * this.moveSpeed * (dtMs / 1000);
+    const effectiveSpeed = this.getEffectiveSpeed();
+    const newX = this.sprite.x + dx * effectiveSpeed * (dtMs / 1000);
+    const newY = this.sprite.y + dy * effectiveSpeed * (dtMs / 1000);
 
     // Clamp to bounds
     this.sprite.x = Math.max(16, Math.min(784, newX));
     this.sprite.y = Math.max(16, Math.min(584, newY));
-
-    if (dx !== 0 && this.sprite.x === oldX) {
-      console.log('X stuck!', { oldX, newX, dx, moveSpeed: this.moveSpeed, dtMs });
-    }
-    if (dy !== 0 && this.sprite.y === oldY) {
-      console.log('Y stuck!', { oldY, newY, dy });
-    }
 
     return new Phaser.Math.Vector2(this.sprite.x, this.sprite.y);
   }
@@ -162,13 +193,15 @@ export class Player {
     enemies: { id: string; x: number; y: number; hp: number }[],
     projectileCallback: (proj: ProjectileData) => void
   ): boolean {
-    if (!this.isAlive || nowMs - this.lastFireAtMs < this.fireCooldownMs) {
-      return false;
-    }
+    if (!this.isAlive) return false;
 
-    // Find closest enemy
+    // Use fireRateMultiplier
+    const effectiveCooldown = this.fireCooldownMs / this.fireRateMultiplier;
+    if (nowMs - this.lastFireAtMs < effectiveCooldown) return false;
+
     if (!this.sprite || enemies.length === 0) return false;
 
+    // Find closest enemy
     let closestDist = Infinity;
     let closestEnemy: { id: string; x: number; y: number; hp: number } | null = null;
 
@@ -180,14 +213,14 @@ export class Player {
       }
     }
 
-    if (closestEnemy && closestDist < 300) { // Fire range
+    if (closestEnemy && closestDist < 300) {
       this.lastFireAtMs = nowMs;
 
       const angle = Phaser.Math.Angle.Between(
         this.sprite.x,
         this.sprite.y,
-        closestEnemy!.x,
-        closestEnemy!.y
+        closestEnemy.x,
+        closestEnemy.y
       );
 
       projectileCallback({
@@ -198,7 +231,7 @@ export class Player {
         vy: Math.sin(angle) * PLAYER_PROJECTILE_SPEED,
         ownerType: 'player',
         ownerId: this.playerId,
-        damage: PLAYER_PROJECTILE_DAMAGE,
+        damage: this.getEffectiveDamage(),
         lifeMs: 2000
       });
 
