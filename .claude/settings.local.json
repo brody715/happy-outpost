@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "WebSearch",
+      "WebFetch(domain:kenney.nl)",
+      "Bash(curl:*)",
+      "Bash(pnpm install)",
+      "Bash(npx tsc:*)",
+      "Bash(export:*)",
+      "Bash(export ALL_PROXY=\"http://localhost:7890\":*)",
+      "Bash(npm search:*)",
+      "Bash(pnpm build)",
+      "Bash(npm install:*)"
+    ]
+  }
+}
